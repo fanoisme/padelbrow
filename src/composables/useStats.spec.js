@@ -37,7 +37,9 @@ describe('useStats', () => {
     const rows = await getPersonalHistory('u1')
     expect(supabase.from).toHaveBeenCalledWith('match_players')
     expect(c.eq).toHaveBeenCalledWith('user_id', 'u1')
-    expect(c.order).toHaveBeenCalledWith('created_at', { referencedTable: 'match', ascending: false })
+    // Parent-level order by the embedded match's timestamp; the old
+    // referencedTable form ordered inside the to-one embed (a no-op).
+    expect(c.order).toHaveBeenCalledWith('match(created_at)', { ascending: false })
     expect(rows[0].match.meet.title).toBe('Tue')
   })
 

@@ -16,7 +16,10 @@ export function useStats() {
       .from('match_players')
       .select('team, match:matches(id, status, score_a, score_b, created_at, meet:meets(id, title, starts_at))')
       .eq('user_id', userId)
-      .order('created_at', { referencedTable: 'match', ascending: false })
+      // Order the parent rows by the embedded match's created_at. The
+      // referencedTable form ordered rows *inside* the to-one embed — a no-op
+      // that left the history list in arbitrary physical order.
+      .order('match(created_at)', { ascending: false })
     if (error) throw error
     return data
   }
