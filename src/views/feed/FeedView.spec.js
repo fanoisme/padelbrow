@@ -32,7 +32,7 @@ describe('FeedView', () => {
   it('lists posts on mount and shows the composer', async () => {
     const wrapper = mount(FeedView)
     await flushPromises()
-    expect(listFeed).toHaveBeenCalledWith(undefined)
+    expect(listFeed).toHaveBeenCalledWith(undefined, 'u1')
     expect(wrapper.text()).toContain('Hello')
     expect(wrapper.text()).toContain('Feed')
   })

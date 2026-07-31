@@ -40,19 +40,37 @@ describe('useModeration', () => {
     expect(eq).toHaveBeenCalledWith('blocked_id', 'u2')
   })
 
-  it('listBlocked selects the blocked profile via the constraint-qualified FK', async () => {
+  it('listBlocked filters to my own blocks and selects the blocked profile via the constraint-qualified FK', async () => {
     const order = vi.fn().mockResolvedValue({
       data: [{ blocked_id: 'u2', created_at: '2026-07-13', blocked: { id: 'u2', full_name: 'Bob', avatar_url: null } }],
       error: null,
     })
-    const select = vi.fn(() => ({ order }))
+    const eq = vi.fn(() => ({ order }))
+    const select = vi.fn(() => ({ eq }))
     supabase.from.mockReturnValue({ select })
 
     const { listBlocked } = useModeration()
-    const result = await listBlocked()
+    const result = await listBlocked('u1')
 
     expect(supabase.from).toHaveBeenCalledWith('blocks')
     expect(select).toHaveBeenCalledWith('blocked_id, created_at, blocked:profiles!blocks_blocked_id_fkey(id, full_name, avatar_url)')
+    // RLS now also exposes rows where I'm the blocked party, so the blocker
+    // filter must be explicit.
+    expect(eq).toHaveBeenCalledWith('blocker_id', 'u1')
     expect(result[0].blocked.full_name).toBe('Bob')
+  })
+
+  it('listExcludedUserIds unions people I blocked with people who blocked me', async () => {
+    const eqMine = vi.fn().mockResolvedValue({ data: [{ blocked_id: 'u2' }], error: null })
+    const eqTheirs = vi.fn().mockResolvedValue({ data: [{ blocker_id: 'u3' }], error: null })
+    const select = vi.fn((cols) => ({ eq: cols === 'blocked_id' ? eqMine : eqTheirs }))
+    supabase.from.mockReturnValue({ select })
+
+    const { listExcludedUserIds } = useModeration()
+    const result = await listExcludedUserIds('u1')
+
+    expect(eqMine).toHaveBeenCalledWith('blocker_id', 'u1')
+    expect(eqTheirs).toHaveBeenCalledWith('blocked_id', 'u1')
+    expect(result.sort()).toEqual(['u2', 'u3'])
   })
 })

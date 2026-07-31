@@ -47,7 +47,7 @@ describe('PostCard', () => {
     expect(wrapper.text()).toContain('nice')
     expect(wrapper.find('img[src="https://x/a.png"]').exists()).toBe(true)
     expect(listLikes).toHaveBeenCalledWith('p1')
-    expect(listComments).toHaveBeenCalledWith('p1')
+    expect(listComments).toHaveBeenCalledWith('p1', 'u2')
   })
 
   it('clicking like calls toggleLike and updates the count', async () => {
