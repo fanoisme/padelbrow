@@ -11,7 +11,13 @@ const listExpensesWithShares = vi.fn().mockResolvedValue([
 const deleteExpense = vi.fn().mockResolvedValue(undefined)
 vi.mock('../../composables/useExpenses.js', () => ({ useExpenses: vi.fn(() => ({ addExpense, listExpensesWithShares, deleteExpense })) }))
 
-const listParticipants = vi.fn().mockResolvedValue([{ user_id: 'u1', profiles: { full_name: 'A' } }, { user_id: 'u2', profiles: { full_name: 'B' } }])
+const listParticipants = vi.fn().mockResolvedValue([
+  { user_id: 'u1', status: 'confirmed', profiles: { full_name: 'A' } },
+  { user_id: 'u2', status: 'confirmed', profiles: { full_name: 'B' } },
+  // Guests (user_id null) can't hold shares; waitlisted players aren't billed.
+  { user_id: null, status: 'confirmed', guest_name: 'Guest Gil', profiles: null },
+  { user_id: 'u3', status: 'waitlisted', profiles: { full_name: 'C' } },
+])
 vi.mock('../../composables/useMeetParticipants.js', () => ({ useMeetParticipants: vi.fn(() => ({ listParticipants })) }))
 
 vi.mock('../../composables/useStorage.js', () => ({ useStorage: vi.fn(() => ({ uploadPaymentProof: vi.fn() })) }))
@@ -42,7 +48,20 @@ describe('ExpensesPanel', () => {
     expect(args[1].label).toBe('Balls')
     expect(args[1].totalAmount).toBe(20)
     expect(args[1].splitMethod).toBe('equal')
+    // Only confirmed, non-guest participants: guest (null user_id) and the
+    // waitlisted player must not receive shares.
     expect(args[1].participantIds).toEqual(['u1', 'u2'])
+  })
+
+  it('renders the custom-split form without crashing on guest rows and notes their exclusion', async () => {
+    const wrapper = mount(ExpensesPanel, { props: { meetId: 'm1', isOrganizer: true } })
+    await flushPromises()
+    await wrapper.find('select').setValue('custom')
+    await flushPromises()
+    // One input per billable participant — the guest row used to throw
+    // (p.profiles.full_name on null) and take the whole panel down.
+    expect(wrapper.findAll('.expenses-panel__custom input')).toHaveLength(2)
+    expect(wrapper.text()).toContain('Guest Gil')
   })
 
   it('hides the form for non-organizers', async () => {

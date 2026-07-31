@@ -3,9 +3,13 @@ import { supabase } from '../lib/supabase.js'
 export function useMeets() {
   async function listMeets() {
     const nowIso = new Date().toISOString()
+    // The embedded count feeds "players joined / capacity" in the list — only
+    // confirmed rows count (unfiltered, waitlisted/invited/declined inflated
+    // it, e.g. "7/4"). Filtering the embed doesn't drop parent meets.
     const { data, error } = await supabase
       .from('meets')
       .select('*, meet_participants(count)')
+      .eq('meet_participants.status', 'confirmed')
       .gte('starts_at', nowIso)
       .order('starts_at', { ascending: true })
     if (error) throw error
