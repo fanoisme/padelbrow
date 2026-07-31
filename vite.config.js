@@ -28,6 +28,13 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
-    setupFiles: ['./src/test-setup.js']
+    setupFiles: ['./src/test-setup.js'],
+    // Tests mock all network calls, but src/lib/supabase.js throws at import
+    // time without credentials — fall back to placeholders so `npm test`
+    // works on a fresh clone. Real values (e.g. CI secrets) take precedence.
+    env: {
+      VITE_SUPABASE_URL: process.env.VITE_SUPABASE_URL || 'https://placeholder-project.supabase.co',
+      VITE_SUPABASE_ANON_KEY: process.env.VITE_SUPABASE_ANON_KEY || 'placeholder-anon-key'
+    }
   }
 })
