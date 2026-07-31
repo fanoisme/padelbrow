@@ -15,22 +15,18 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { LiTextField, LiButton, useToast } from '../../design-system/components/index.js'
+import { useAuth } from '../../composables/useAuth.js'
 import { useChat } from '../../composables/useChat.js'
 
 const props = defineProps({ meetId: { type: String, required: true } })
 
+const { user } = useAuth()
 const { messages, send, subscribe } = useChat(props.meetId)
 const toast = useToast()
 const draft = ref('')
 const sending = ref(false)
 
-const userId = computed(() => {
-  // Read from the shared auth composable for the "is-mine" styling.
-  // (Importing useAuth here would couple the component; the chat payload
-  // already carries author_id, and the realtime row does too, so compare
-  // against the auth uid lazily.)
-  return null
-})
+const userId = computed(() => user.value?.id ?? null)
 
 let unsubscribe = null
 onMounted(() => { unsubscribe = subscribe() })
@@ -73,6 +69,16 @@ async function handleSend() {
   padding: var(--space-xs, 4px) var(--space-s, 8px);
   border-radius: var(--radius-md, 12px);
   background: var(--color-gray-100, #121212);
+}
+
+/* Own messages: right-aligned with a brand-tinted bubble. */
+.meet-chat__messages li.is-mine {
+  text-align: right;
+}
+
+.meet-chat__messages li.is-mine .meet-chat__body {
+  background: rgba(255, 175, 3, 0.16);
+  color: var(--color-on-surface, #FFFFFF);
 }
 
 .meet-chat__composer {
