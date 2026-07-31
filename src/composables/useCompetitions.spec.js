@@ -54,7 +54,7 @@ describe('useCompetitions', () => {
 
     expect(generateRoundRobin).toHaveBeenCalledWith(['t1', 't2'])
     expect(insertMatches).toHaveBeenCalledWith([
-      { round_name: 'Round 1', bracket_position: 0, team_a_id: 't1', team_b_id: 't2', competition_id: 'co1' },
+      { round_name: 'Round 1', bracket_position: 0, team_a_id: 't1', team_b_id: 't2', competition_id: 'co1', status: 'pending' },
     ])
     expect(update).toHaveBeenCalledWith({ status: 'in_progress' })
     expect(result).toEqual([{ id: 'cm1' }])

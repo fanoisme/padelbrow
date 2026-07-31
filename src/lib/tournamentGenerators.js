@@ -29,10 +29,13 @@ export function generateRoundRobin(teamIds) {
   return matches
 }
 
-// Seeded single-elimination bracket. Returns the full bracket: round 1 has real
-// teams + byes (bye side null); later rounds are placeholders (both null).
-// bracket_position = match index within the round; (round r, pos p) feeds into
-// (round r+1, floor(p/2)).
+// Seeded single-elimination bracket. Returns the full bracket: round 1 has
+// real teams; a round-1 pairing with only one real team is a bye — it comes
+// back status 'completed' (walkover, no scores) with the real team already
+// advanced into its round-2 slot. Later rounds are otherwise placeholders
+// (both null). bracket_position = match index within the round;
+// (round r, pos p) feeds into (round r+1, floor(p/2)) — slot a when p is
+// even, slot b when p is odd.
 export function generateSingleElimination(teamIds) {
   const n = teamIds.length
   if (n < 2) return []
@@ -43,31 +46,48 @@ export function generateSingleElimination(teamIds) {
   // Map seeds to team ids (seed s → teamIds[s-1]); seeds beyond n are byes.
   const slotTeam = seeds.map((s) => (s <= n ? teamIds[s - 1] : null))
 
-  const matches = []
+  const rounds = []
   // Round 1: pair slotTeam[0]v[1], [2]v[3], ...
+  rounds[0] = []
   for (let j = 0; j < p / 2; j++) {
-    matches.push({
+    const a = slotTeam[2 * j]
+    const b = slotTeam[2 * j + 1]
+    rounds[0].push({
       round_name: bracketRoundName(0, totalRounds),
       bracket_position: j,
-      team_a_id: slotTeam[2 * j],
-      team_b_id: slotTeam[2 * j + 1],
+      team_a_id: a,
+      team_b_id: b,
+      // One real team = a bye: resolved immediately as a walkover so the
+      // bracket can actually progress (a null side can never be scored).
+      status: (a === null) !== (b === null) ? 'completed' : 'pending',
     })
   }
   // Later rounds: placeholders, both teams TBD.
   let prevMatches = p / 2
   for (let r = 1; r < totalRounds; r++) {
     const thisMatches = prevMatches / 2
+    rounds[r] = []
     for (let j = 0; j < thisMatches; j++) {
-      matches.push({
+      rounds[r].push({
         round_name: bracketRoundName(r, totalRounds),
         bracket_position: j,
         team_a_id: null,
         team_b_id: null,
+        status: 'pending',
       })
     }
     prevMatches = thisMatches
   }
-  return matches
+  // Advance bye winners into their round-2 slots (byes only exist in round 1).
+  for (const m of rounds[0]) {
+    if (m.status !== 'completed') continue
+    const winner = m.team_a_id ?? m.team_b_id
+    const next = rounds[1]?.[Math.floor(m.bracket_position / 2)]
+    if (!next) continue
+    if (m.bracket_position % 2 === 0) next.team_a_id = winner
+    else next.team_b_id = winner
+  }
+  return rounds.flat()
 }
 
 export function bracketRoundName(roundIndex, totalRounds) {
