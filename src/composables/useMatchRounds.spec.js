@@ -57,7 +57,7 @@ describe('useMatchRounds', () => {
       participants
     )
 
-    expect(generateAmericanoRound).toHaveBeenCalledWith(['p1', 'p2', 'p3', 'p4'], 0, [])
+    expect(generateAmericanoRound).toHaveBeenCalledWith(['p1', 'p2', 'p3', 'p4'], 0, [], undefined)
     expect(roundInsert).toHaveBeenCalledWith({ match_session_id: 'ms1', round_number: 0, status: 'pending' })
     expect(matchesInsert).toHaveBeenCalledWith([{ match_round_id: 'r1', court_number: 1, status: 'pending' }])
     expect(playersInsert).toHaveBeenCalledWith([
@@ -79,12 +79,12 @@ describe('useMatchRounds', () => {
     ]
     await generateRound(
       { id: 'ms1', format: 'mexicano' },
-      { playerIds: ['p1', 'p2', 'p3', 'p4'], history, criteria: 'points_won' },
+      { playerIds: ['p1', 'p2', 'p3', 'p4'], history, criteria: 'points_won', numCourts: 2 },
       1,
       participants
     )
 
-    expect(generateMexicanoRound).toHaveBeenCalledWith(['p1', 'p2', 'p3', 'p4'], 1, history, 'points_won')
+    expect(generateMexicanoRound).toHaveBeenCalledWith(['p1', 'p2', 'p3', 'p4'], 1, history, 'points_won', 2)
   })
 
   it('generateRound throws for an unsupported format', async () => {
