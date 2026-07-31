@@ -65,10 +65,12 @@
           <span class="app-header__title">PADEL BROW</span>
         </router-link>
 
-        <!-- Logged out nav (mobile + desktop) -->
+        <!-- Logged out nav (mobile + desktop). Section links are buttons that
+             scroll — plain #anchors would be swallowed by the hash router and
+             land on the 404 catch-all. -->
         <nav v-if="!user" class="app-header__nav app-header__nav--pills">
-          <a href="#features" class="nav-pill">Features</a>
-          <a href="#how" class="nav-pill">How it works</a>
+          <button type="button" class="nav-pill" @click="scrollToSection('features')">Features</button>
+          <button type="button" class="nav-pill" @click="scrollToSection('how')">How it works</button>
           <router-link to="/login" class="nav-pill nav-pill--ghost">Sign in</router-link>
           <router-link to="/signup" class="nav-pill nav-pill--primary">Get started</router-link>
         </nav>
@@ -132,11 +134,11 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, nextTick, onMounted, onUnmounted } from 'vue'
 import { useAuth } from '../composables/useAuth.js'
 import NotificationsBell from '../components/notifications/NotificationsBell.vue'
 import { LiBottomSheet, LiButton, LiIcon, LiScrollProgress, LiCommandPalette } from '../design-system/components/index.js'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 const { user, signOut } = useAuth()
 const showMore = ref(false)
@@ -168,6 +170,7 @@ onMounted(() => window.addEventListener('scroll', onScroll, { passive: true }))
 onUnmounted(() => window.removeEventListener('scroll', onScroll))
 
 const router = useRouter()
+const route = useRoute()
 const paletteOpen = ref(false)
 const commands = [
   {
@@ -189,13 +192,27 @@ function onCommand(cmd) {
   else if (cmd.id === 'signout') handleSignOut()
 }
 
+// Landing-page section links: the hash router owns location.hash, so a plain
+// <a href="#features"> would navigate to the /features route (404) instead of
+// scrolling. Scroll imperatively; navigate home first if we're elsewhere.
+async function scrollToSection(id) {
+  if (route.path !== '/') {
+    await router.push('/')
+    await nextTick()
+  }
+  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })
+}
+
 async function handleSignOut() {
   await signOut()
+  // The router guard only runs on navigation — without this, the signed-out
+  // user stays parked on the requiresAuth page they were viewing.
+  router.push('/login')
 }
 
 async function handleSignOutFromSheet() {
   showMore.value = false
-  await signOut()
+  await handleSignOut()
 }
 </script>
 

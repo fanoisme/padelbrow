@@ -48,7 +48,11 @@ const creating = ref(false)
 const newTier = ref({ name: '', price: 0, period: 'monthly' })
 
 onMounted(async () => {
-  memberships.value = await listMemberships(props.clubId)
+  try {
+    memberships.value = await listMemberships(props.clubId)
+  } catch (err) {
+    toast.error(err.message || 'Could not load membership tiers.')
+  }
 })
 
 async function handleSubscribe(tier) {

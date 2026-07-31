@@ -1,5 +1,6 @@
 <template>
-  <section v-if="club" class="club-detail-view">
+  <LiEmptyState v-if="notFound" title="Club not found" description="This club may have been deleted, or the link is wrong." icon="groups" />
+  <section v-else-if="club" class="club-detail-view">
     <LiPageHeader :title="club.name" :subtitle="club.description">
       <template #actions>
         <LiButton variant="secondary" @click="goToFeed">Club feed</LiButton>
@@ -27,7 +28,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { LiButton, LiBadge, LiCard, LiListTile, LiPageHeader, useToast } from '../design-system/components/index.js'
+import { LiButton, LiBadge, LiCard, LiEmptyState, LiListTile, LiPageHeader, useToast } from '../design-system/components/index.js'
 import { useAuth } from '../composables/useAuth.js'
 import { useClubs } from '../composables/useClubs.js'
 import ClubMembershipsPanel from '../components/clubs/ClubMembershipsPanel.vue'
@@ -41,15 +42,27 @@ const toast = useToast()
 const club = ref(null)
 const members = ref([])
 const myMembership = ref(null)
+const notFound = ref(false)
 
 async function loadMembership() {
   myMembership.value = await getMyMembership(route.params.id, user.value.id)
 }
 
 onMounted(async () => {
-  club.value = await getClub(route.params.id)
-  members.value = await listMembers(route.params.id)
-  await loadMembership()
+  // Unguarded, a bad/deleted club id left a permanently blank page (the
+  // v-if="club" section never rendered and the rejection went nowhere).
+  try {
+    club.value = await getClub(route.params.id)
+    if (!club.value) {
+      notFound.value = true
+      return
+    }
+    members.value = await listMembers(route.params.id)
+    await loadMembership()
+  } catch (err) {
+    notFound.value = !club.value
+    toast.error(err.message || 'Could not load this club.')
+  }
 })
 
 async function handleJoin() {
