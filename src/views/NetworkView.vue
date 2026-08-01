@@ -68,11 +68,15 @@
             </div>
             <LiSparkle :trigger="justFollowedIds.has(person.id)" class="player-card__action">
               <LiButton
+                v-if="!followeeIds.has(person.id)"
                 size="sm"
                 :class="{ 'player-card__follow-btn--celebrate': justFollowedIds.has(person.id) }"
                 @click="handleFollow(person.id)"
               >
                 Follow
+              </LiButton>
+              <LiButton v-else variant="secondary" size="sm" @click="handleUnfollow(person.id)">
+                Following
               </LiButton>
             </LiSparkle>
           </LiGlassCard>
@@ -83,7 +87,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import {
   LiButton, LiTextField, LiEmptyState, LiGlassCard, LiAvatar, LiBadge,
   LiIcon, LiHero, LiRevealOnScroll, LiSparkle, useToast, useCursorAwareness,
@@ -101,20 +105,39 @@ const followees = ref([])
 const searchArea = ref('')
 const searchResults = ref([])
 
+// Search results aren't filtered against existing follows — annotate them so
+// the card shows Following instead of a second Follow that would violate the
+// follows primary key.
+const followeeIds = computed(() => new Set(followees.value.map((f) => f?.id)))
+
 onMounted(async () => {
-  followees.value = await listFollowees(user.value.id)
+  try {
+    followees.value = await listFollowees(user.value.id)
+  } catch (err) {
+    toast.error(err.message || 'Could not load your network.')
+  }
 })
 
 async function handleSearch() {
-  searchResults.value = await searchPlayers({ homeArea: searchArea.value, currentUserId: user.value.id })
+  try {
+    searchResults.value = await searchPlayers({ homeArea: searchArea.value, currentUserId: user.value.id })
+  } catch (err) {
+    toast.error(err.message || 'Could not search players.')
+  }
 }
 
 async function handleFollow(followeeId) {
+  if (followeeIds.value.has(followeeId)) return
   try {
     await follow(user.value.id, followeeId)
     followees.value = await listFollowees(user.value.id)
     celebrateFollow(followeeId)
   } catch (err) {
+    // 23505: already following (raced with another tab) — not worth an error.
+    if (err?.code === '23505' || /duplicate key/i.test(err?.message || '')) {
+      followees.value = await listFollowees(user.value.id).catch(() => followees.value)
+      return
+    }
     toast.error(err.message || 'Could not follow that player.')
   }
 }

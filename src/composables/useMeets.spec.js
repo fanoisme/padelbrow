@@ -8,16 +8,20 @@ import { useMeets } from './useMeets.js'
 describe('useMeets', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('listMeets orders upcoming meets by starts_at ascending', async () => {
+  it('listMeets counts only confirmed participants and orders upcoming meets by starts_at ascending', async () => {
     const order = vi.fn().mockResolvedValue({ data: [{ id: 'm1', title: 'Tue Night' }], error: null })
     const gte = vi.fn(() => ({ order }))
-    const select = vi.fn(() => ({ gte }))
+    const eq = vi.fn(() => ({ gte }))
+    const select = vi.fn(() => ({ eq }))
     supabase.from.mockReturnValue({ select })
 
     const { listMeets } = useMeets()
     const result = await listMeets()
 
     expect(supabase.from).toHaveBeenCalledWith('meets')
+    // The embedded count feeds "joined/capacity" — it must exclude
+    // waitlisted/invited/declined rows.
+    expect(eq).toHaveBeenCalledWith('meet_participants.status', 'confirmed')
     expect(gte).toHaveBeenCalledWith('starts_at', expect.any(String))
     expect(order).toHaveBeenCalledWith('starts_at', { ascending: true })
     expect(result).toEqual([{ id: 'm1', title: 'Tue Night' }])

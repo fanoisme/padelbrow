@@ -41,14 +41,40 @@ describe('useChat', () => {
     expect(typeof unsubscribe).toBe('function')
   })
 
-  it('send inserts a message row with the current user as author', async () => {
-    const insert = vi.fn().mockResolvedValue({ error: null })
+  it('send inserts a message row as the current user and shows it locally right away', async () => {
+    const row = { id: 'c5', author_id: 'u1', body: 'hello court 1', created_at: '2026-07-14T00:00:00Z' }
+    const single = vi.fn().mockResolvedValue({ data: row, error: null })
+    const select = vi.fn(() => ({ single }))
+    const insert = vi.fn(() => ({ select }))
     supabase.from.mockReturnValue({ insert })
 
-    const { send } = useChat('m1')
+    const { messages, send } = useChat('m1')
     await send('hello court 1')
 
     expect(insert).toHaveBeenCalledWith({ meet_id: 'm1', author_id: 'u1', body: 'hello court 1' })
+    // The sender must not depend on the realtime echo to see their own message.
+    expect(messages.value.map((m) => m.id)).toContain('c5')
+  })
+
+  it('deduplicates by id when the realtime echo repeats a locally-appended message', async () => {
+    const row = { id: 'c5', author_id: 'u1', body: 'hi', created_at: '2026-07-14T00:00:00Z' }
+    const single = vi.fn().mockResolvedValue({ data: row, error: null })
+    const select = vi.fn(() => ({ single }))
+    const insert = vi.fn(() => ({ select }))
+    const order = vi.fn().mockResolvedValue({ data: [], error: null })
+    const historyEq = vi.fn(() => ({ order }))
+    const historySelect = vi.fn(() => ({ eq: historyEq }))
+    supabase.from.mockReturnValue({ insert, select: historySelect })
+
+    const { messages, subscribe, send } = useChat('m1')
+    subscribe()
+    await new Promise((r) => setTimeout(r, 0))
+    await send('hi')
+
+    const onChange = channelOn.mock.calls[0][2]
+    onChange({ new: row }) // realtime echo of the same insert
+
+    expect(messages.value.filter((m) => m.id === 'c5')).toHaveLength(1)
   })
 
   it('the realtime callback appends incoming INSERTs to messages', async () => {

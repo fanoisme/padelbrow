@@ -57,7 +57,7 @@
           <LiListTile
             class="stats-view__timeline-tile"
             :title="h.match.meet?.title || 'Match'"
-            :subtitle="`${h.match.score_a}-${h.match.score_b}`"
+            :subtitle="scoreLabel(h.match)"
           >
             <template #trailing>
               <LiBadge v-if="h.match.status === 'completed'" :label="resultOf(h) ? 'W' : 'L'" :variant="resultOf(h) ? 'success' : 'error'" />
@@ -94,6 +94,12 @@ const winPct = computed(() => (completed.value.length ? Math.round((wins.value /
 function resultOf(h) {
   if (!h.match || h.match.score_a == null || h.match.score_b == null) return false
   return h.team === 'a' ? h.match.score_a > h.match.score_b : h.match.score_b > h.match.score_a
+}
+
+// Unscored matches have null scores — show a placeholder, not "null-null".
+function scoreLabel(match) {
+  if (match.score_a == null || match.score_b == null) return 'Not played yet'
+  return `${match.score_a}-${match.score_b}`
 }
 
 onMounted(async () => {

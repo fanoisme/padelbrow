@@ -55,9 +55,9 @@ describe('useClubs', () => {
     expect(insert).toHaveBeenCalledWith({ club_id: 'c1', user_id: 'u2', role: 'member' })
   })
 
-  it('getClub fetches a single club by id', async () => {
-    const single = vi.fn().mockResolvedValue({ data: { id: 'c1', name: 'Padel Brow' }, error: null })
-    const eq = vi.fn(() => ({ single }))
+  it('getClub fetches a single club by id (null, not throw, when missing)', async () => {
+    const maybeSingle = vi.fn().mockResolvedValue({ data: { id: 'c1', name: 'Padel Brow' }, error: null })
+    const eq = vi.fn(() => ({ maybeSingle }))
     const select = vi.fn(() => ({ eq }))
     supabase.from.mockReturnValue({ select })
 

@@ -25,6 +25,11 @@ const meetFormatMap = {
 
 async function handleCreate({ basics, format, num_courts, total_set_points, ranking_criteria, prioritize_least_matches }) {
   try {
+    // Capacity follows the chosen court count — hardcoding 4 forced players
+    // 5+ of a multi-court session onto the waitlist and showed the meet
+    // "full" at 4/4, so the session could never fill through normal joining.
+    const playersPerCourt = format === 'singles' ? 2 : 4
+    const maxPlayers = Math.max(1, num_courts || 1) * playersPerCourt
     const meet = await createMeet({
       title: basics.title,
       venue_name: basics.venue_name || null,
@@ -32,7 +37,7 @@ async function handleCreate({ basics, format, num_courts, total_set_points, rank
       duration_minutes: basics.duration_hours * 60,
       sport: 'padel',
       format: meetFormatMap[format] || 'social',
-      max_players: 4,
+      max_players: maxPlayers,
       privacy: 'public',
       fee_amount: 0,
       host_role: 'host_and_play',

@@ -50,6 +50,10 @@ export function useCompetitions() {
     return setStatus(id, 'in_progress')
   }
 
+  async function completeCompetition(id) {
+    return setStatus(id, 'completed')
+  }
+
   async function generateMatches(competition, seededTeams) {
     const teamIds = seededTeams.map((t) => t.id)
     let generated
@@ -67,6 +71,8 @@ export function useCompetitions() {
       bracket_position: m.bracket_position,
       team_a_id: m.team_a_id,
       team_b_id: m.team_b_id,
+      // Single-elim byes come back pre-resolved ('completed' walkovers).
+      status: m.status ?? 'pending',
     }))
     // .select() so PostgREST returns the inserted rows (default Prefer: return=minimal
     // would yield { data: null }); handleGenerate discards them but the contract stays honest.
@@ -81,5 +87,5 @@ export function useCompetitions() {
     return data
   }
 
-  return { listCompetitions, getCompetition, createCompetition, openRegistration, startCompetition, generateMatches }
+  return { listCompetitions, getCompetition, createCompetition, openRegistration, startCompetition, completeCompetition, generateMatches }
 }

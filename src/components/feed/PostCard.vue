@@ -76,7 +76,7 @@ import { useFeedInteractions } from '../../composables/useFeedInteractions.js'
 import { useModeration } from '../../composables/useModeration.js'
 
 const props = defineProps({ post: { type: Object, required: true } })
-const emit = defineEmits(['deleted'])
+const emit = defineEmits(['deleted', 'blocked'])
 const toast = useToast()
 const { user } = useAuth()
 const { deletePost } = useFeed()
@@ -103,7 +103,7 @@ onMounted(async () => {
     const [count, likedState, cs] = await Promise.all([
       listLikes(props.post.id),
       isLiked(props.post.id, user.value.id),
-      listComments(props.post.id),
+      listComments(props.post.id, user.value.id),
     ])
     likeCount.value = count
     liked.value = likedState
@@ -180,7 +180,9 @@ async function handleReport() {
 async function handleBlock() {
   try {
     await blockUser(user.value.id, props.post.author.id)
-    toast.success('User blocked.')
+    toast.success('User blocked. Their posts are hidden.')
+    // Let the feed remove this author's content right away.
+    emit('blocked', props.post.author.id)
   } catch (err) {
     toast.error(err.message || 'Could not block the user.')
   }

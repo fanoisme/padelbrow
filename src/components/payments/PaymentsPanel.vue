@@ -105,7 +105,7 @@ async function handleRemind(id) {
 
 function statusVariant(status) {
   if (status === 'confirmed') return 'success'
-  if (status === 'rejected') return 'danger'
+  if (status === 'rejected') return 'error' // LiBadge has no 'danger' variant
   return 'warning'
 }
 </script>

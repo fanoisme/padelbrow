@@ -63,6 +63,30 @@ describe('generateAmericanoRound', () => {
     expect(partners.size).toBe(3) // partnered p2, p3, p4 — everyone once
   })
 
+  it('rotates rests fairly when the pair count is odd — the fixed player rests too (6 players)', () => {
+    const ids = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6']
+    const rests = Object.fromEntries(ids.map((id) => [id, 0]))
+    let history = []
+    for (let r = 0; r < 10; r++) {
+      const round = generateAmericanoRound(ids, r, history)
+      history = history.concat(round)
+      const playing = new Set(round.flatMap((m) => [...m.team_a, ...m.team_b]))
+      for (const id of ids) if (!playing.has(id)) rests[id]++
+    }
+    // 10 rounds × 2 resting players = 20 rest slots over 6 players.
+    // Every player rests at least 3 times — including p1, who previously never rested.
+    for (const id of ids) expect(rests[id]).toBeGreaterThanOrEqual(3)
+    const vals = Object.values(rests)
+    expect(Math.max(...vals) - Math.min(...vals)).toBeLessThanOrEqual(2)
+  })
+
+  it('never labels a court beyond numCourts (8 players, 1 court)', () => {
+    const ids = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8']
+    const round = generateAmericanoRound(ids, 0, [], 1)
+    expect(round).toHaveLength(2) // full schedule kept — matches queue on the court
+    for (const m of round) expect(m.court).toBe(1)
+  })
+
   it('gives every player full partner coverage across multiple courts (8 players, 7 rounds)', () => {
     const ids = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8']
     const partnersOf = {}
@@ -129,6 +153,46 @@ describe('generateMexicanoRound', () => {
     expect(round).toHaveLength(1)
     expect(round[0].team_a).toHaveLength(2)
     expect(round[0].team_b).toHaveLength(2)
+  })
+
+  it('rotates rests when the player count is not a multiple of 4 — nobody is starved (5 players)', () => {
+    const ids = ['p1', 'p2', 'p3', 'p4', 'p5']
+    let history = []
+    for (let r = 0; r < 5; r++) {
+      const round = generateMexicanoRound(ids, r, history, 'points_won')
+      expect(round).toHaveLength(1)
+      history = history.concat(round.map((m) => ({ ...m, status: 'completed', score_a: 21, score_b: 10 })))
+    }
+    // 5 rounds × 4 slots = 20 plays over 5 players → everyone plays exactly 4.
+    const played = Object.fromEntries(ids.map((id) => [id, 0]))
+    for (const m of history) for (const pid of [...m.team_a, ...m.team_b]) played[pid]++
+    for (const id of ids) expect(played[id]).toBe(4)
+  })
+
+  it('treats unfinalized (pending) history like no results — still shuffles instead of ranking zeros', () => {
+    const ids = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8']
+    const pendingHistory = generateMexicanoRound(ids, 0, [], 'points_won').map((m) => ({ ...m, status: 'pending' }))
+    const round1 = generateMexicanoRound(ids, 1, pendingHistory, 'points_won')
+    // With only pending matches, ranking would sort all-zero standings by id —
+    // producing p1..p4 vs p5..p8 quartets. The shuffle branch must apply instead.
+    expect(round1).toHaveLength(2)
+    const quartet1 = [...round1[0].team_a, ...round1[0].team_b].sort().join(',')
+    expect(quartet1).not.toBe('p1,p2,p3,p4')
+  })
+
+  it('caps matches per round at numCourts and rotates the extra rests (8 players, 1 court)', () => {
+    const ids = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8']
+    let history = []
+    for (let r = 0; r < 4; r++) {
+      const round = generateMexicanoRound(ids, r, history, 'points_won', 1)
+      expect(round).toHaveLength(1)
+      expect(round[0].court).toBe(1)
+      history = history.concat(round.map((m) => ({ ...m, status: 'completed', score_a: 21, score_b: 10 })))
+    }
+    // 4 rounds × 4 slots = 16 plays over 8 players → everyone plays exactly 2.
+    const played = Object.fromEntries(ids.map((id) => [id, 0]))
+    for (const m of history) for (const pid of [...m.team_a, ...m.team_b]) played[pid]++
+    for (const id of ids) expect(played[id]).toBe(2)
   })
 })
 
@@ -226,5 +290,30 @@ describe('computeStandings', () => {
     for (const r of rows) {
       expect(top.points_for).toBeGreaterThanOrEqual(r.points_for)
     }
+  })
+
+  it('counts a tied score as a tie for both teams, not a team-B win', () => {
+    const tied = [
+      { team_a: ['p1', 'p2'], team_b: ['p3', 'p4'], score_a: 16, score_b: 16, status: 'completed' },
+    ]
+    const rows = computeStandings(tied, ids, 'matches_won')
+    for (const r of rows) {
+      expect(r.played).toBe(1)
+      expect(r.won).toBe(0)
+      expect(r.lost).toBe(0)
+      expect(r.tied).toBe(1)
+    }
+  })
+
+  it('ranks a tie as half a win under win_pct (mirrors DB apply_match_result)', () => {
+    const mixed = [
+      { team_a: ['p1'], team_b: ['p2'], score_a: 16, score_b: 16, status: 'completed' },
+      { team_a: ['p3'], team_b: ['p4'], score_a: 21, score_b: 5, status: 'completed' },
+    ]
+    const rows = computeStandings(mixed, ids, 'win_pct')
+    const order = rows.map((r) => r.player_id)
+    // p3 won (1.0) > p1/p2 tied (0.5) > p4 lost (0.0)
+    expect(order[0]).toBe('p3')
+    expect(order[3]).toBe('p4')
   })
 })

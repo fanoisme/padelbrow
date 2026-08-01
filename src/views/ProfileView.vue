@@ -26,35 +26,48 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import { LiGlassCard, LiTextField, LiSelect, LiButton } from '../design-system/components/index.js'
+import { LiGlassCard, LiTextField, LiSelect, LiButton, useToast } from '../design-system/components/index.js'
 import { useAuth } from '../composables/useAuth.js'
 import { useProfile } from '../composables/useProfile.js'
 
 const { user } = useAuth()
 const { fetchProfile, updateProfile } = useProfile()
+const toast = useToast()
 
 const form = ref(null)
 const saving = ref(false)
 const successMessage = ref('')
 
 onMounted(async () => {
-  const data = await fetchProfile(user.value.id)
-  if (data) form.value = { ...data }
+  try {
+    const data = await fetchProfile(user.value.id)
+    if (data) form.value = { ...data }
+  } catch (err) {
+    toast.error(err.message || 'Could not load your profile.')
+  }
 })
 
 async function handleSave() {
   saving.value = true
   successMessage.value = ''
   try {
+    // v-model.number leaves '' when the field is cleared, and '' is invalid
+    // for the numeric skill_level column — normalize to null.
+    const skillLevel = form.value.skill_level === '' || form.value.skill_level == null
+      ? null
+      : Number(form.value.skill_level)
     await updateProfile(user.value.id, {
       full_name: form.value.full_name,
       phone: form.value.phone,
       gender: form.value.gender,
       birthdate: form.value.birthdate || null,
-      skill_level: form.value.skill_level,
+      skill_level: Number.isNaN(skillLevel) ? null : skillLevel,
       home_area: form.value.home_area,
     })
     successMessage.value = 'Profile updated.'
+  } catch (err) {
+    // Without this catch a failed save looked identical to a successful one.
+    toast.error(err.message || 'Could not save your profile.')
   } finally {
     saving.value = false
   }

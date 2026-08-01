@@ -241,17 +241,19 @@ function hapticTick() {
 // playerIds list. Without this, team_* rounds crash (generator expects `teams`).
 // history + criteria let mexicano rank-pair off the standings so far — without
 // them the generator always falls back to its no-history random seeding.
+// numCourts keeps court labels within the courts the session actually has.
 function buildRoundInput(format, ids) {
   const history = rounds.value.flatMap((r) => r.matches || [])
   const criteria = session.value?.ranking_criteria
+  const numCourts = session.value?.num_courts
   if (format === 'team_americano' || format === 'team_mexicano') {
     const teams = []
     for (let i = 0; i + 1 < ids.length; i += 2) {
       teams.push({ id: `t${i}`, playerIds: [ids[i], ids[i + 1]] })
     }
-    return { teams, history, criteria }
+    return { teams, history, criteria, numCourts }
   }
-  return { playerIds: ids, history, criteria }
+  return { playerIds: ids, history, criteria, numCourts }
 }
 
 async function reload() {
@@ -283,8 +285,16 @@ function backToMeet() {
 
 async function handleGenerateRound() {
   try {
+    const format = session.value.format
+    if ((format === 'team_americano' || format === 'team_mexicano') && playerIds.value.length % 2 !== 0) {
+      // Teams are fixed pairs in joined order; an odd pool leaves the last
+      // joiner without a partner for the whole session — say so instead of
+      // silently benching them.
+      const odd = playerIds.value[playerIds.value.length - 1]
+      toast.warning(`${name(odd)} has no partner (odd player count) and will sit out — team formats need an even number of players.`)
+    }
     const nextRound = rounds.value.length
-    await generateRound(session.value, buildRoundInput(session.value.format, playerIds.value), nextRound, participants.value)
+    await generateRound(session.value, buildRoundInput(format, playerIds.value), nextRound, participants.value)
     await reload()
     toast.success('Round generated.')
   } catch (err) {

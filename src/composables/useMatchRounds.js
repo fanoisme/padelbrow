@@ -10,15 +10,15 @@ import {
 function generateForFormat(format, input, roundIndex) {
   switch (format) {
     case 'americano':
-      return generateAmericanoRound(input.playerIds, roundIndex, input.history || [])
+      return generateAmericanoRound(input.playerIds, roundIndex, input.history || [], input.numCourts)
     case 'mexicano':
-      return generateMexicanoRound(input.playerIds, roundIndex, input.history || [], input.criteria)
+      return generateMexicanoRound(input.playerIds, roundIndex, input.history || [], input.criteria, input.numCourts)
     case 'team_americano':
-      return generateTeamAmericanoRound(input.teams, roundIndex, input.history || [])
+      return generateTeamAmericanoRound(input.teams, roundIndex, input.history || [], input.numCourts)
     case 'team_mexicano':
-      return generateTeamMexicanoRound(input.teams, roundIndex, input.history || [])
+      return generateTeamMexicanoRound(input.teams, roundIndex, input.history || [], input.numCourts)
     case 'singles':
-      return generateSinglesRound(input.playerIds, roundIndex, input.history || [])
+      return generateSinglesRound(input.playerIds, roundIndex, input.history || [], input.numCourts)
     default:
       throw new Error(`unsupported format: ${format}`)
   }

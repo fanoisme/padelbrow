@@ -61,11 +61,13 @@ export function useClubs() {
   }
 
   async function getClub(clubId) {
+    // maybeSingle: a deleted/unknown id resolves to null (caller shows a
+    // not-found state) instead of throwing on zero rows.
     const { data, error } = await supabase
       .from('clubs')
       .select('*')
       .eq('id', clubId)
-      .single()
+      .maybeSingle()
     if (error) throw error
     return data
   }

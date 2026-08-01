@@ -55,11 +55,19 @@ const creating = ref(false)
 const newClub = ref({ name: '', slug: '', description: '', visibility: 'public' })
 
 onMounted(async () => {
-  clubs.value = await listClubs()
+  try {
+    clubs.value = await listClubs()
+  } catch (err) {
+    toast.error(err.message || 'Could not load clubs.')
+  }
 })
 
 async function handleSearch(value) {
-  clubs.value = value ? await searchClubs(value) : await listClubs()
+  try {
+    clubs.value = value ? await searchClubs(value) : await listClubs()
+  } catch (err) {
+    toast.error(err.message || 'Could not search clubs.')
+  }
 }
 
 async function handleCreate() {

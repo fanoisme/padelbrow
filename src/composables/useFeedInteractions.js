@@ -1,12 +1,20 @@
 import { supabase } from '../lib/supabase.js'
+import { useModeration } from './useModeration.js'
 
 export function useFeedInteractions() {
-  async function listComments(postId) {
-    const { data, error } = await supabase
+  const { listExcludedUserIds } = useModeration()
+
+  async function listComments(postId, viewerId) {
+    let q = supabase
       .from('feed_comments')
       .select('*, author:profiles!feed_comments_author_id_fkey(id, full_name, avatar_url)')
       .eq('post_id', postId)
-      .order('created_at', { ascending: true })
+    // Same block enforcement as the post list — comment RLS is open too.
+    if (viewerId) {
+      const excluded = await listExcludedUserIds(viewerId)
+      if (excluded.length) q = q.not('author_id', 'in', `(${excluded.join(',')})`)
+    }
+    const { data, error } = await q.order('created_at', { ascending: true })
     if (error) throw error
     return data
   }
@@ -31,9 +39,11 @@ export function useFeedInteractions() {
   }
 
   async function listLikes(postId) {
+    // '*' — an empty column string goes out as `select=`, which PostgREST
+    // rejects, killing every post card's likes+comments load.
     const { count, error } = await supabase
       .from('feed_likes')
-      .select('', { count: 'exact', head: true })
+      .select('*', { count: 'exact', head: true })
       .eq('post_id', postId)
     if (error) throw error
     return count ?? 0

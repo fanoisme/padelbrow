@@ -12,19 +12,42 @@ import { useCompetitionMatches } from './useCompetitionMatches.js'
 describe('useCompetitionMatches', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('listMatches orders by round then bracket position', async () => {
-    const order = vi.fn().mockResolvedValue({ data: [{ id: 'cm1', round_name: 'Round 1' }], error: null })
-    const eq = vi.fn(() => ({ order }))
-    const select = vi.fn(() => ({ eq }))
+  it('listMatches orders by round then bracket position via chained one-column order calls', async () => {
+    // postgrest-js .order() takes one column per call — an array arg serializes
+    // to "[object Object]" and 400s. The chain must be two calls.
+    const query = {
+      eq: vi.fn(() => query),
+      order: vi.fn(() => query),
+    }
+    query.then = (resolve) => resolve({ data: [{ id: 'cm1', round_name: 'Round 1' }], error: null })
+    const select = vi.fn(() => query)
     supabase.from.mockReturnValue({ select })
 
     const { listMatches } = useCompetitionMatches()
     const result = await listMatches('co1')
 
     expect(supabase.from).toHaveBeenCalledWith('competition_matches')
-    expect(eq).toHaveBeenCalledWith('competition_id', 'co1')
-    expect(order).toHaveBeenCalledWith([{ column: 'round_name' }, { column: 'bracket_position' }])
+    expect(query.eq).toHaveBeenCalledWith('competition_id', 'co1')
+    expect(query.order).toHaveBeenNthCalledWith(1, 'round_name', { ascending: true })
+    expect(query.order).toHaveBeenNthCalledWith(2, 'bracket_position', { ascending: true })
     expect(result).toEqual([{ id: 'cm1', round_name: 'Round 1' }])
+  })
+
+  it('setMatchTeam writes a winner into the given bracket slot and rejects bad slots', async () => {
+    const single = vi.fn().mockResolvedValue({ data: { id: 'cm2', team_a_id: 't1' }, error: null })
+    const select = vi.fn(() => ({ single }))
+    const eq = vi.fn(() => ({ select }))
+    const update = vi.fn(() => ({ eq }))
+    supabase.from.mockReturnValue({ update })
+
+    const { setMatchTeam } = useCompetitionMatches()
+    const result = await setMatchTeam('cm2', 'team_a_id', 't1')
+
+    expect(update).toHaveBeenCalledWith({ team_a_id: 't1' })
+    expect(eq).toHaveBeenCalledWith('id', 'cm2')
+    expect(result).toEqual({ id: 'cm2', team_a_id: 't1' })
+
+    await expect(setMatchTeam('cm2', 'score_a', 99)).rejects.toThrow(/invalid bracket slot/)
   })
 
   it('enterScore sets scores + completed status', async () => {

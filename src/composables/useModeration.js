@@ -23,14 +23,33 @@ export function useModeration() {
     if (error) throw error
   }
 
-  async function listBlocked() {
+  async function listBlocked(blockerId) {
+    // Explicit blocker filter: RLS also exposes rows where I'm the *blocked*
+    // party (needed for symmetric discovery exclusion), so "my block list"
+    // can't rely on RLS alone anymore.
     const { data, error } = await supabase
       .from('blocks')
       .select('blocked_id, created_at, blocked:profiles!blocks_blocked_id_fkey(id, full_name, avatar_url)')
+      .eq('blocker_id', blockerId)
       .order('created_at', { ascending: false })
     if (error) throw error
     return data
   }
 
-  return { report, blockUser, unblockUser, listBlocked }
+  // Everyone whose content should be hidden from `userId`, in both
+  // directions: people they blocked and people who blocked them.
+  async function listExcludedUserIds(userId) {
+    const [mine, theirs] = await Promise.all([
+      supabase.from('blocks').select('blocked_id').eq('blocker_id', userId),
+      supabase.from('blocks').select('blocker_id').eq('blocked_id', userId),
+    ])
+    if (mine.error) throw mine.error
+    if (theirs.error) throw theirs.error
+    return [
+      ...(mine.data || []).map((r) => r.blocked_id),
+      ...(theirs.data || []).map((r) => r.blocker_id),
+    ]
+  }
+
+  return { report, blockUser, unblockUser, listBlocked, listExcludedUserIds }
 }

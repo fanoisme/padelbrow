@@ -44,10 +44,10 @@ describe('generateSingleElimination', () => {
     // 6 teams, next pow2 = 8 → 2 byes (seeds 1 and 2 skip round 1).
     const ids = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6']
     const matches = generateSingleElimination(ids)
-    // ponytail: original filter used round_name.includes('Round of 8') which fails
-    // because 8-slot bracket (totalRounds=3) names round 0 'Quarterfinal'.
-    // Fixed to filter by team presence: round 1 has real teams/byes, later rounds are both-null.
-    const round1 = matches.filter((m) => m.team_a_id !== null || m.team_b_id !== null)
+    // 8-slot bracket (totalRounds=3) names round 0 'Quarterfinal'. Filter by
+    // round name: bye winners are now pre-advanced, so later rounds can hold
+    // real teams too.
+    const round1 = matches.filter((m) => m.round_name === 'Quarterfinal')
     // The two real round-1 matches pair seeds 3v6 and 4v5 (1 and 2 bye).
     const realR1 = round1.filter((m) => m.team_a_id && m.team_b_id)
     const byes = round1.filter((m) => (m.team_a_id === null) !== (m.team_b_id === null))
@@ -70,6 +70,35 @@ describe('generateSingleElimination', () => {
     expect(final).toBeTruthy()
     expect(final.team_a_id).toBeNull()
     expect(final.team_b_id).toBeNull()
+    expect(final.status).toBe('pending')
+  })
+
+  it('resolves byes as completed walkovers and advances the real team into round 2 (6 teams)', () => {
+    const matches = generateSingleElimination(['T1', 'T2', 'T3', 'T4', 'T5', 'T6'])
+    const byes = matches.filter((m) => (m.team_a_id === null) !== (m.team_b_id === null) && m.round_name === 'Quarterfinal')
+    expect(byes).toHaveLength(2)
+    // Byes are already resolved — a null side can never be scored otherwise.
+    for (const bye of byes) expect(bye.status).toBe('completed')
+    // Seeds 1 and 2 must appear in their semifinal slots immediately.
+    const semis = matches.filter((m) => m.round_name === 'Semifinal')
+    const semiTeams = semis.flatMap((m) => [m.team_a_id, m.team_b_id]).filter(Boolean)
+    expect(semiTeams.sort()).toEqual(['T1', 'T2'])
+    // Slot mapping: QF pos p feeds SF floor(p/2), side a for even p, b for odd p.
+    for (const bye of byes) {
+      const winner = bye.team_a_id ?? bye.team_b_id
+      const next = semis.find((s) => s.bracket_position === Math.floor(bye.bracket_position / 2))
+      const side = bye.bracket_position % 2 === 0 ? 'team_a_id' : 'team_b_id'
+      expect(next[side]).toBe(winner)
+    }
+    // Real quarterfinals stay pending.
+    const real = matches.filter((m) => m.team_a_id && m.team_b_id && m.round_name === 'Quarterfinal')
+    expect(real).toHaveLength(2)
+    for (const m of real) expect(m.status).toBe('pending')
+  })
+
+  it('does not mark anything completed when the field is a full power of 2', () => {
+    const matches = generateSingleElimination(['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8'])
+    expect(matches.every((m) => m.status === 'pending')).toBe(true)
   })
 })
 

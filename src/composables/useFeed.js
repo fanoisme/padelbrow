@@ -1,11 +1,20 @@
 import { supabase } from '../lib/supabase.js'
+import { useModeration } from './useModeration.js'
 
 export function useFeed() {
-  async function listFeed(clubId) {
+  const { listExcludedUserIds } = useModeration()
+
+  async function listFeed(clubId, viewerId) {
     let q = supabase
       .from('feed_posts')
       .select('*, author:profiles!feed_posts_author_id_fkey(id, full_name, avatar_url)')
     if (clubId) q = q.eq('club_id', clubId)
+    // Feed RLS is open to all authenticated users, so blocking is enforced
+    // here: hide posts from anyone the viewer blocked (or who blocked them).
+    if (viewerId) {
+      const excluded = await listExcludedUserIds(viewerId)
+      if (excluded.length) q = q.not('author_id', 'in', `(${excluded.join(',')})`)
+    }
     q = q.order('created_at', { ascending: false }).limit(50)
     const { data, error } = await q
     if (error) throw error

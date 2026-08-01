@@ -56,7 +56,7 @@
               :title="`${teamName(m.team_a_id)} vs ${teamName(m.team_b_id)}`"
             >
               <template #trailing>
-                <span v-if="m.status === 'completed'" class="comp-detail-view__match-score">{{ m.score_a }}-{{ m.score_b }}</span>
+                <span v-if="m.status === 'completed'" class="comp-detail-view__match-score">{{ scoreLabel(m) }}</span>
                 <div v-else-if="isOrganizer && m.team_a_id && m.team_b_id" class="comp-detail-view__score">
                   <input type="number" class="comp-detail-view__score-input" v-model.number="scoreOf(m).a" placeholder="0" />
                   <input type="number" class="comp-detail-view__score-input" v-model.number="scoreOf(m).b" placeholder="0" />
@@ -91,7 +91,7 @@
             :title="`${teamName(m.team_a_id)} vs ${teamName(m.team_b_id)}`"
           >
             <template #trailing>
-              <span v-if="m.status === 'completed'" class="comp-detail-view__match-score">{{ m.score_a }}-{{ m.score_b }}</span>
+              <span v-if="m.status === 'completed'" class="comp-detail-view__match-score">{{ scoreLabel(m) }}</span>
               <div v-else-if="isOrganizer && m.team_a_id && m.team_b_id" class="comp-detail-view__score">
                 <input type="number" class="comp-detail-view__score-input" v-model.number="scoreOf(m).a" placeholder="0" />
                 <input type="number" class="comp-detail-view__score-input" v-model.number="scoreOf(m).b" placeholder="0" />
@@ -118,9 +118,9 @@ import { useCompetitionMatches } from '../../composables/useCompetitionMatches.j
 const route = useRoute()
 const { user } = useAuth()
 const { getMyMembership } = useClubs()
-const { getCompetition, openRegistration, generateMatches } = useCompetitions()
+const { getCompetition, openRegistration, completeCompetition, generateMatches } = useCompetitions()
 const { listRegistrations, registerTeam, confirmRegistration } = useCompetitionRegistrations()
-const { listMatches, enterScore, computeStandingsFor } = useCompetitionMatches()
+const { listMatches, enterScore, setMatchTeam, computeStandingsFor } = useCompetitionMatches()
 const toast = useToast()
 
 const comp = ref(null)
@@ -186,6 +186,13 @@ function teamName(id) {
 function scoreOf(m) {
   if (!scoreCache[m.id]) scoreCache[m.id] = { a: m.score_a ?? '', b: m.score_b ?? '' }
   return scoreCache[m.id]
+}
+
+// Byes are completed matches with no scores — show them as walkovers instead
+// of "null-null".
+function scoreLabel(m) {
+  if (m.score_a == null || m.score_b == null) return 'Walkover'
+  return `${m.score_a}-${m.score_b}`
 }
 
 async function reload() {
@@ -257,13 +264,54 @@ async function handleConfirm(reg) {
 
 async function handleScore(m) {
   const inputs = scoreOf(m)
-  const a = inputs.a === '' ? null : Number(inputs.a)
-  const b = inputs.b === '' ? null : Number(inputs.b)
+  const a = inputs.a === '' || inputs.a == null ? null : Number(inputs.a)
+  const b = inputs.b === '' || inputs.b == null ? null : Number(inputs.b)
+  // enterScore marks the match completed, which makes it read-only in the
+  // template — saving with a missing score would brick the match forever.
+  if (a == null || b == null || Number.isNaN(a) || Number.isNaN(b)) {
+    toast.error('Enter both scores first.')
+    return
+  }
+  if (comp.value?.format === 'single_elim' && a === b) {
+    toast.error('Knockout matches cannot end in a tie.')
+    return
+  }
   try {
     await enterScore(m.id, a, b)
+    if (comp.value?.format === 'single_elim') {
+      await advanceWinner(m, a, b)
+    }
     await reload()
+    await maybeCompleteCompetition()
   } catch (err) {
     toast.error(err.message || 'Could not save the score.')
+  }
+}
+
+// Knockout progression: (round r, pos p) feeds into (round r+1, floor(p/2)),
+// slot a for even p, slot b for odd p — same contract as the generator.
+async function advanceWinner(m, a, b) {
+  const winnerId = a > b ? m.team_a_id : m.team_b_id
+  if (!winnerId) return
+  const roundOrder = matchesByRound.value.map((r) => r.name)
+  const nextName = roundOrder[roundOrder.indexOf(m.round_name) + 1]
+  if (!nextName) return // that was the Final
+  const next = matches.value.find(
+    (x) => x.round_name === nextName && x.bracket_position === Math.floor(m.bracket_position / 2)
+  )
+  if (!next) return
+  await setMatchTeam(next.id, m.bracket_position % 2 === 0 ? 'team_a_id' : 'team_b_id', winnerId)
+}
+
+// Once every match has a result the competition itself is finished.
+async function maybeCompleteCompetition() {
+  if (comp.value?.status !== 'in_progress') return
+  if (!matches.value.length || !matches.value.every((x) => x.status === 'completed')) return
+  try {
+    comp.value = await completeCompetition(comp.value.id)
+    toast.success('Competition completed!')
+  } catch {
+    // Status flip is best-effort; the scores themselves are already saved.
   }
 }
 

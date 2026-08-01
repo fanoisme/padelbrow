@@ -29,7 +29,7 @@
     <LiEmptyState v-if="posts.length === 0" title="No posts yet" icon="feed" />
     <LiRevealOnScroll v-else variant="fade-up" stagger>
       <div class="feed-view__list">
-        <PostCard v-for="p in posts" :key="p.id" :post="p" @deleted="onDeleted" />
+        <PostCard v-for="p in posts" :key="p.id" :post="p" @deleted="onDeleted" @blocked="onBlocked" />
       </div>
     </LiRevealOnScroll>
   </section>
@@ -69,7 +69,7 @@ const composerInitial = computed(() => {
 
 async function load() {
   try {
-    posts.value = await listFeed(props.clubId || undefined)
+    posts.value = await listFeed(props.clubId || undefined, user.value?.id)
   } catch (err) {
     toast.error(err.message || 'Could not load the feed.')
   }
@@ -102,6 +102,12 @@ async function handlePost() {
 
 function onDeleted(postId) {
   posts.value = posts.value.filter((p) => p.id !== postId)
+}
+
+// Blocking promises the user's content disappears immediately — drop every
+// post by that author from the loaded list (future loads filter server-side).
+function onBlocked(authorId) {
+  posts.value = posts.value.filter((p) => p.author?.id !== authorId)
 }
 </script>
 
